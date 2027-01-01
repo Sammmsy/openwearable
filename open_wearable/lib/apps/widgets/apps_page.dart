@@ -232,7 +232,7 @@ final List<AppInfo> _apps = [
     widget: SelectEarableView(
     supportedDevicePrefixes: smartHomeHelperSupportedDevices,
     requiredCapabilities: smartHomeHelperRequiredCapabilities,
-    startApp: (wearable, _) async => SmartHomePage.SmartHomePage(wearable: wearable),
+    startApp: (wearable, _) async => SmartHomePage(wearable: wearable),
     ),
   ),
 ];
