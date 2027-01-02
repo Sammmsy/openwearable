@@ -8,6 +8,7 @@ import 'package:open_wearable/apps/smart_home_helper/model/home_assistant_backen
 import 'package:open_wearable/apps/smart_home_helper/model/smart_home_backend.dart';
 import 'package:open_wearable/apps/smart_home_helper/model/smart_home_target.dart';
 
+const mockBaseUrl = 'https://ha.local:8123';
 void main() {
   test('URL normalization', () async {
     final client = MockClient((request) async {
@@ -236,6 +237,120 @@ void main() {
 
     await expectLater(
       backend.fetchTargets(),
+      throwsA(
+        isA<SmartHomeBackendException>().having(
+          (e) => e.kind,
+          'kind',
+          SmartHomeBackendErrorKind.invalidResponse,
+        ),
+      ),
+    );
+  });
+
+  test('fetchTarget parses supported kind', () async {
+    final targetId = 'light.living_room';
+    final light = <String, dynamic>{
+      'entity_id': targetId,
+      'state': 'on',
+      'attributes': {
+        'friendly_name': 'Living Room',
+        'brightness': 255,
+      },
+    };
+
+    final client = MockClient((request) async {
+      verifyRequest(request, 'secret');
+      expect(
+        request.url.toString(),
+        'https://ha.local:8123/api/states/$targetId',
+      );
+
+      return http.Response(
+        jsonEncode(light),
+        200,
+        request: request,
+      );
+    });
+
+    final backend = HomeAssistantBackend(
+        baseUrl: mockBaseUrl, token: 'secret', client: client);
+    final target = await backend.fetchTarget(targetId);
+
+    expect(target.id, targetId);
+    expect(target.name, 'Living Room');
+    expect(target.kind, SmartHomeKind.light);
+    expect(target.isOn, isTrue);
+    expect(target.level, 100);
+  });
+
+  test('fetchTarget throws notFound if the targetId does not exist', () async {
+    final client = MockClient((_) async {
+      return http.Response(
+        '',
+        404,
+      );
+    });
+    final backend = HomeAssistantBackend(
+      baseUrl: mockBaseUrl,
+      token: 'secret',
+      client: client,
+    );
+
+    await expectLater(
+      () => backend.fetchTarget('light.living_room'),
+      throwsA(
+        isA<SmartHomeBackendException>().having(
+          (e) => e.kind,
+          'kind',
+          SmartHomeBackendErrorKind.notFound,
+        ),
+      ),
+    );
+  });
+
+  test(
+      'fetchTarget throws invalidResponse if response is empty with status code 200',
+      () async {
+    final client = MockClient((_) async {
+      return http.Response(
+        jsonEncode([]),
+        200,
+      );
+    });
+    final backend = HomeAssistantBackend(
+      baseUrl: mockBaseUrl,
+      token: 'secret',
+      client: client,
+    );
+
+    await expectLater(
+      () => backend.fetchTarget('light.living_room'),
+      throwsA(
+        isA<SmartHomeBackendException>().having(
+          (e) => e.kind,
+          'kind',
+          SmartHomeBackendErrorKind.invalidResponse,
+        ),
+      ),
+    );
+  });
+
+  test('fetchTarget throws invalidResponse if response has no states',
+      () async {
+    final client = MockClient((_) async {
+      return http.Response(
+        jsonEncode(<String, dynamic>{'entity_id': 'light.living_room'}),
+        200,
+      );
+    });
+    final backend = HomeAssistantBackend(
+      baseUrl: mockBaseUrl,
+      token: 'secret',
+      client: client,
+    );
+
+    await expectLater(
+      () => backend.fetchTarget('light.living_room'),
       throwsA(
         isA<SmartHomeBackendException>().having(
           (e) => e.kind,
