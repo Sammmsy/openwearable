@@ -45,9 +45,28 @@ class HomeAssistantBackend implements SmartHomeBackend {
   }
 
   @override
-  Future<SmartHomeTarget> fetchTarget(String targetId) {
-    // TODO: implement fetchTarget
-    throw UnimplementedError();
+  Future<SmartHomeTarget> fetchTarget(String targetId) async {
+    final decoded =
+        await _getJson('/api/states/${Uri.encodeComponent(targetId)}');
+    if (decoded is! Map<String, dynamic>) {
+      throw SmartHomeBackendException(
+        kind: SmartHomeBackendErrorKind.invalidResponse,
+        message: 'unexpected response shape',
+      );
+    }
+    try {
+      final target = SmartHomeTarget.tryFromHomeAssistantState(decoded);
+      if (target == null) {
+        throw SmartHomeBackendException(
+            kind: SmartHomeBackendErrorKind.invalidResponse,
+            message: 'unsupported entity domain');
+      }
+      return target;
+    } on FormatException {
+      throw SmartHomeBackendException(
+          kind: SmartHomeBackendErrorKind.invalidResponse,
+          message: 'target is malformed');
+    }
   }
 
   @override
