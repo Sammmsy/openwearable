@@ -51,9 +51,10 @@ class SmartHomeTarget {
   final double? levelStep;
   final String? levelUnit;
 
-  /// Builds a target from one entry of Home Assistant's `GET /api/states`.
-  /// Throws [FormatException] when the entry is malformed or unsupported.
-  factory SmartHomeTarget.fromHomeAssistantState(Map<String, dynamic> json) {
+  /// Builds a target from one entry of Home Assistant's `GET /api/states`. <br>
+  /// Throws [FormatException] when the entry is malformed. <br>
+  /// Returns `null` if the entity domain is not supported.
+  static SmartHomeTarget? tryFromHomeAssistantState(Map<String, dynamic> json) {
     final entityId = json['entity_id'];
     if (entityId is! String || entityId.isEmpty) {
       throw FormatException(
@@ -69,7 +70,7 @@ class SmartHomeTarget {
     final domain = entityId.substring(0, dot);
     final kind = kindForDomain(domain);
     if (kind == null) {
-      throw FormatException('unsupported entity domain ($domain)');
+      return null;
     }
 
     final rawState = json['state'];
@@ -175,6 +176,16 @@ class SmartHomeTarget {
       levelStep: levelStep,
       levelUnit: levelUnit,
     );
+  }
+
+  /// Builds a target from one entry of Home Assistant's `GET /api/states`. <br>
+  /// Throws [FormatException] when the entry is malformed OR entity domain is unsupported.
+  factory SmartHomeTarget.fromHomeAssistantState(Map<String, dynamic> json) {
+    final target = tryFromHomeAssistantState(json);
+    if (target == null) {
+      throw FormatException('unsupported entity domain');
+    }
+    return target;
   }
 }
 
