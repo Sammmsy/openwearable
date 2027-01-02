@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:open_wearable/apps/smart_home_helper/model/smart_home_backend.dart';
 import 'package:open_wearable/apps/smart_home_helper/model/smart_home_command.dart';
 import 'package:open_wearable/apps/smart_home_helper/model/smart_home_target.dart';
+import 'package:web/helpers.dart';
 
 class HomeAssistantBackend implements SmartHomeBackend {
   final String _baseUrl;
@@ -116,36 +117,19 @@ class HomeAssistantBackend implements SmartHomeBackend {
   Future<dynamic> _getJson(String path) async {
     // Since `baseUrl` is normalized, `path` must always start with `/`
     final uri = Uri.parse('$_baseUrl$path');
-    http.Response response;
+    final response = await _send(() => _client.get(uri, headers: _getHeaders()));
+    _throwIfError(response);
     try {
-      response = await _client
-          .get(
-            uri,
-            headers: _getHeaders(),
-          )
-          .timeout(_timeout);
-    } on TimeoutException {
-      throw SmartHomeBackendException(
-        kind: SmartHomeBackendErrorKind.timeout,
-        message: 'there was a timeout while connecting to the smart home',
-      );
-    } on http.ClientException {
-      throw SmartHomeBackendException(
-        kind: SmartHomeBackendErrorKind.unreachable,
-        message: 'cannot reach the smart home',
-      );
+      return jsonDecode(response.body);
+    } on FormatException {
+      throw SmartHomeBackendException(kind: SmartHomeBackendErrorKind.invalidResponse, message: 'response could not be decoded');
     }
+  }
 
+  void _throwIfError(http.Response response) {
     switch (response.statusCode) {
       case >= 200 && < 300:
-        try {
-          return jsonDecode(response.body);
-        } on FormatException {
-          throw SmartHomeBackendException(
-            kind: SmartHomeBackendErrorKind.invalidResponse,
-            message: 'response could not be decoded',
-          );
-        }
+        return;
       case 401:
         throw SmartHomeBackendException(
           kind: SmartHomeBackendErrorKind.auth,
@@ -173,4 +157,22 @@ class HomeAssistantBackend implements SmartHomeBackend {
         );
     }
   }
+
+  Future<http.Response> _send(Future<http.Response> Function() request) async {
+    try {
+      return await request().timeout(_timeout);
+    } on TimeoutException {
+      throw SmartHomeBackendException(
+        kind: SmartHomeBackendErrorKind.timeout,
+        message: 'there was a timeout while connecting to the smart home',
+      );
+    } on http.ClientException {
+      throw SmartHomeBackendException(
+        kind: SmartHomeBackendErrorKind.unreachable,
+        message: 'cannot reach the smart home',
+      );
+    }
+  }
+
 }
+
